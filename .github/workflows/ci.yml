@@ -26,3 +26,19 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           args: --display-style=quiet .
+
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          version: v0.11.5
+          neovim: true
+      - run: TIDAL_SILENT=1 nvim --clean -n --headless --cmd 'set rtp+=. lines=35 columns=114' examples/afterglow.tidal +'luafile tests/live.lua'

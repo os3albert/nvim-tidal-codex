@@ -1,191 +1,107 @@
-# tidal.nvim
+# nvim-tidal-codex
 
-tidal.nvim is (another) Neovim plugin for livecoding with [TidalCycles](https://tidalcycles.org)
+Scrivi in un buffer Neovim, invia i pattern al motore locale e passa da una scena all’altra a tempo. Il mixer disegna le onde dai campioni audio dei singoli canali. Il colore del numero reagisce ai picchi.
 
-## Features
+![Mixer di Afterglow con la seconda scena attiva](examples/session.png)
 
-- User commands to start/stop Tidal and (optionally) SuperCollider processes in
-  Neovim's built in terminal (see [boot](#boot))
+## Prima sessione
 
-- Send commands to the Tidal and SuperCollider using built-in [keymaps](#keymaps)
+Servono Neovim 0.10+, Node.js 22+ con npm, un terminale UTF-8 con colori a 24 bit e un dispositivo audio. Per vedere tutti i controlli usa almeno 110 colonne. Nel progetto estratto esegui
 
-- Write your own keymaps and functions using lua functions exported as part of
-  the tidal.nvim [api](#api)
+```sh
+npm ci
+nvim --clean --cmd 'set rtp+=.' --cmd 'set termguicolors' examples/afterglow.tidal
+```
 
-- Apply Haskell syntax highlighting to `.tidal` files
+1. Digita `:TidalPlay`. Lascia il cursore nel codice per modificare una nota o un ritmo. Ripeti il comando per applicare il buffer alla prossima battuta, anche senza salvarlo.
+2. Passa al mixer con `Ctrl-W j`. Premi `2` per lanciare Flare. Seleziona un canale con `j/k` e premi `g1` per riprendere solo la sua clip da Orbit. Uno slot vuoto silenzia il canale.
+3. Prova `:TidalArrange 1 1 2 3`. Ogni numero dura una battuta in 4/4. Il giro si ripete fino al lancio manuale o allo stop.
+4. Registra con `r`, premi di nuovo `r` per chiudere il WAV e `x` per fermare il set.
 
-## Installation
-
-Install the plugin with your preferred package manager:
-
-eg [lazy.nvim](https://github.com/folke/lazy.nvim)
+Per installare il plugin locale con lazy.nvim, cambia il percorso in questa configurazione. Esegui `npm ci` nella cartella del plugin dopo ogni aggiornamento delle dipendenze.
 
 ```lua
 return {
-	"grddavies/tidal.nvim",
-	opts = {
-		-- Your configuration here
-		-- See configuration section for defaults
-	},
-	-- Recommended: Install TreeSitter parsers for Haskell and SuperCollider
-	dependencies = {
-		"nvim-treesitter/nvim-treesitter",
-		opts = { ensure_installed = { "haskell", "supercollider" } },
-	},
+  dir = vim.fn.expand("~/src/nvim-tidal-codex"),
+  lazy = false,
+  config = function()
+    vim.opt.termguicolors = true
+    -- Facoltativo, abilita anche i comandi TidalCycles originali
+    -- require("tidal").setup({})
+  end,
 }
 ```
 
-## Configuration
+## Controlli
+
+| Comando | Risultato |
+|---|---|
+| `:TidalPlay` | Carica tutto il buffer .tidal o .strudel e apre il mixer. Invio dal mixer ricarica la sorgente. |
+| `:TidalMixer` | Riapre il pannello chiuso con q. Il suono continua quando lo nascondi. |
+| `:TidalStop` | Ferma audio e registrazione. Azzera tempo trascorso e sequenza. |
+| `:TidalRecord` | Alterna registrazione e salvataggio in tidal-AAAAMMGG-HHMMSS.wav nella directory corrente. PCM 16 bit, stereo, 44,1 kHz. |
+| `:TidalArrange 1 2 2 3` | Mette in coda una sequenza ciclica di scene. |
+| `:TidalConvert` | Apre una traduzione in uno split modificabile. Salva con :w. Se esiste già una destinazione usa :saveas con un nome libero. |
+
+| Tasti nel mixer | Funzione |
+|---|---|
+| 1–8 / g1–g8 | Scena intera / clip del canale selezionato, alla battuta successiva |
+| m / s | Mute / solo, anche su più tracce |
+| + / - e [ / ] | Volume e posizione stereo del canale |
+| z / a e d / f | Frequenza del passa-basso e quantità di delay sincronizzato |
+| , / . e < / > | BPM alla prossima battuta e livello master |
+| r / x / q | Registra / ferma / nasconde |
+
+Le regolazioni del mixer restano nella sessione Neovim. Per riprodurre le impostazioni in futuro, scrivi i parametri nel pattern. I canali sono numerati da 1 a 16 e le scene da 1 a 8.
+
+## Linguaggio comune
+
+```haskell
+setcps 0.5
+-- scene Orbit
+d1 $ s "bd*4" # gain 0.9
+d2 $ fast 2 $ note "c3 eb3 g3 ~" # s "triangle" # lpf 1200
+```
+
+```js
+setcpm(30)
+// scene Orbit
+d1: s("bd*4").gain(0.9)
+d2: note("c3 eb3 g3 ~").s("triangle").lpf(1200).fast(2)
+```
+
+- Una traccia per riga, virgolette doppie. In Strudel sono accettate anche righe senza etichetta e `$:`. Le righe di commento che iniziano con `scene` separano le scene nel plugin. Gli altri commenti e la formattazione si perdono nella traduzione. All’esterno del plugin esegui una scena alla volta.
+- Mini-notazione con il parser ufficiale `@strudel/mini`. Prova suddivisioni, pause, accordi, alternanze e ripetizioni come negli esempi. Un ciclo vale quattro pulsazioni. Tempo globale da 30 a 300 BPM, predefinito 120. Usa un solo tempo per file.
+- Trasformazioni `fast`, `slow`, `rev`. Parametri numerici costanti `gain`, `pan`, `lpf` o `cutoff`, `delay`, `speed`. Il sintetizzatore interpreta le note numeriche come MIDI e c4 come Do centrale.
+- Percussioni sintetizzate bd, sd, cp, hh, oh. Oscillatori sine, triangle, square, sawtooth. Il timbro, le ottave e gli effetti possono differire dai motori esterni. La conversione mantiene il testo della mini-notazione. La disponibilità degli strumenti viene controllata in riproduzione.
+- Il motore interno non esegue Haskell o JavaScript arbitrari. Costrutti come funzioni personalizzate, stack multilinea e modulazioni arbitrarie richiedono i rispettivi ambienti nativi. Per TidalCycles completo rimane disponibile il [plugin originale](UPSTREAM.md) con GHCi e SuperDirt. I comandi originali, ad esempio `:TidalLaunch`, usano un percorso audio separato dal mixer.
+- Funzioni da sessione live, senza timeline grafica, time stretching, hosting VST, MIDI esterno o importazione di progetti Ableton Live.
+
+## Campioni personali
+
+Prima del primo avvio configura percorsi assoluti nel tuo init.lua. I campioni vengono caricati una volta, convertiti in mono e riprodotti per intero. I nomi configurati hanno priorità sui suoni interni.
 
 ```lua
-{
-  --- Configure TidalLaunch command
-  boot = {
-    tidal = {
-      --- Command to launch ghci with tidal installation
-      cmd = "ghci",
-      args = {
-        "-v0",
-      },
-      --- Tidal boot file path
-      file = vim.api.nvim_get_runtime_file("bootfiles/BootTidal.hs", false)[1],
-      enabled = true,
-    },
-    sclang = {
-      --- Command to launch SuperCollider
-      cmd = "sclang",
-      args = {},
-      --- SuperCollider boot file
-      file = vim.api.nvim_get_runtime_file("bootfiles/BootSuperDirt.scd", false)[1],
-      enabled = false,
-    },
-    split = "v",
-  },
-  --- Default keymaps
-  --- Set to false to disable all default mappings
-  --- @type table | nil
-  mappings = {
-    send_line = { mode = { "i", "n" }, key = "<S-CR>" },
-    send_visual = { mode = { "x" }, key = "<S-CR>" },
-    send_block = { mode = { "i", "n", "x" }, key = "<M-CR>" },
-    send_node = { mode = "n", key = "<leader><CR>" },
-    send_silence = { mode = "n", key = "<leader>d" },
-    send_hush = { mode = "n", key = "<leader><Esc>" },
-  },
-  ---- Configure highlight applied to selections sent to tidal interpreter
-  selection_highlight = {
-    --- Highlight definition table
-    --- see ':h nvim_set_hl' for details
-    --- @type vim.api.keyset.highlight
-    highlight = { link = "IncSearch" },
-    --- Duration to apply the highlight for
-    timeout = 150,
-  },
+vim.g.tidal_samples = {
+  bd = vim.fn.expand("~/Samples/Kick.wav"),
+  ["vox:2"] = vim.fn.expand("~/Samples/Voice.wav"),
 }
 ```
 
-## Usage
+Usa `s("bd vox:2")` o `s "bd vox:2"`. Per un campione melodico il riferimento è c4. Per il rendering da shell imposta la variabile TIDAL_SAMPLES con una mappa JSON equivalente.
 
-### Boot
+## Esportazione e test
 
-`tidal.nvim` provides a pair of `Ex` commands, `:TidalLaunch` and `:TidalQuit`,
-which start and stop TidalCycles processes. By default, only a session of
-`ghci` running the `BootTidal.hs` script provided by this plugin is run.
-
-If `boot.sclang.enabled` is `true`, then a session of `sclang` is run. Please
-ensure that the command `sclang` correctly starts an instance of SuperCollider
-when executed in the terminal.
-
-By default on macOS, this may require something like the following shell script
-available as `sclang` in your path. Alternate commands/paths can be configured
-in `boot.sclang`
+Puoi produrre un WAV anche senza scheda audio. Indica una scena per ogni battuta. Il file di destinazione deve essere nuovo.
 
 ```sh
-#!/bin/sh
-cd /Applications/SuperCollider.app/Contents/MacOS
-./sclang "$@"
+node studio/render.js examples/afterglow.strudel mix.wav 1 1 1 1 2 2 3 3 2 2 1 3
+npm test
+TIDAL_SILENT=1 nvim --clean -n --headless --cmd 'set rtp+=. lines=35 columns=114' examples/afterglow.tidal +'luafile tests/live.lua'
 ```
 
-### Keymaps
+TIDAL_SILENT=1 usa un dispositivo virtuale. Per ascoltare, lascia la variabile disattivata ed esegui Neovim sulla macchina collegata alle casse. In una sessione SSH l’audio viene generato sull’host remoto.
 
-`tidal.nvim` provides five configurable keymaps in `.tidal` and `.scd` files,
-which are used to send chunks of TidalCycles code from the file to the Tidal
-and SuperCollider interpreters:
+## Origine e licenze
 
-- `send_line` sends the current line
-
-- `send_line` sends a contiguous block of nonempty lines
-
-- `send_node` sends the expression under the cursor
-
-- `send_visual` sends the current visual selection
-
-- `send_silence` accepts a count (see :h count) sends `d<count> silence` to
-  tidal, silencing the pattern. By default, with no count, d1 is silenced.
-
-- `hush` sends "hush" to the tidal interpreter, which silences all patterns.
-
-### API
-
-`tidal.nvim` also exposes some useful functions to roll your own keymaps or Ex functions
-
-```lua
--- A daft example of using the tidal.nvim api to make noise
-vim.api.nvim_create_user_command("InstantGabber", function()
-  local tidal = require("tidal")
-  --- Send a message to tidal
-  tidal.api.send("setcps (200/60/4)")
-  --- Send a multiline message to tidal
-  local drums = {
-    "d1 $ stack [",
-    's "gabba*4" # speed 0.78,',
-    's "<[~ sd:2]*4!3 [sd*4 [~ sd]!3]>",',
-    's "~ hh:2*4"]',
-  }
-  tidal.api.send_multiline(drums)
-  tidal.api.send('d2 $ "amencutup*8" # irand 32 # crush 4 # speed (5/4)')
-  tidal.api.send('d3 $ s "rave" + speed "[3 2 3 2] [4 3 4 2]" # end (slow 2 (tri * 0.7))')
-end, { desc = "Make gabber happen fast" })
-```
-
-see [api.lua](lua/tidal/api.lua) for the full list
-
-## Requirements
-
-### OS
-
-This plugin has been tested on macOS and Linux.
-
-### TidalCycles
-
-See the [tidal website for full details](https://tidalcycles.org/docs/getting-started/linux_install)
-
-- `ghc` installation with Tidal installed
-
-- SuperCollider with SuperDirt
-
-### Neovim
-
-To use the `send_node` mapping, which is based on
-[treesitter](https://github.com/nvim-treesitter/nvim-treesitter), you must have
-the treesitter parser for `haskell` (and, optionally also `supercollider`)
-installed.
-
-## Contributing
-
-Contributions to this plugin are welcome! If you have ideas, bug fixes, or
-enhancements, please submit them as issues or pull requests
-
-## Related projects
-
-- [robbielyman/tidal.nvim](https://github.com/robbielyman/tidal.nvim) - Original
-  fork of this project
-
-- [vim.tidal](https://github.com/tidalcycles/vim-tidal) - Vim plugin for
-  tidalcycles.
-
-- [vscode-tidalcycles](https://github.com/tidalcycles/vscode-tidalcycles) -
-  VSCode plugin for tidalcycles
-
-- [iron.nvim](https://github.com/Vigemus/iron.nvim) - Neovim plugin for sending
-  code to various REPLs
+Basato su [grddavies/tidal.nvim](https://github.com/grddavies/tidal.nvim) al commit fa4673e. Il codice originale mantiene la [licenza MIT](LICENSE). Le aggiunte e il progetto combinato sono distribuiti sotto [AGPL-3.0-or-later](COPYING), in linea con le librerie Strudel. Le dipendenze mantengono le proprie licenze.

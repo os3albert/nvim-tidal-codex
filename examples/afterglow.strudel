@@ -1,0 +1,19 @@
+setcpm(30)
+// scene Orbit
+d1: s("bd*4").gain(0.9)
+d2: s("~ [sd ~] ~ [sd cp]").delay(0.24)
+d3: s("[~ hh]*4").pan(0.64).gain(0.65)
+d4: note("c2 [c2 eb2] ~ <g1 bb1>").s("sawtooth").lpf(460)
+d5: note("[c4,eb4,g4] ~ [bb3,d4,f4] ~").s("triangle").gain(0.5).delay(0.38).slow(2)
+
+// scene Flare
+d1: s("bd [~ bd] bd [bd bd]")
+d2: s("~ cp ~ [sd sd]").delay(0.32)
+d3: s("hh*16").gain(0.42).pan(0.35)
+d4: note("f1 [f2 f1] ab1 [bb1 g1]").s("square").lpf(320)
+d5: note("c5 g4 <eb5 f5> bb4").s("sine").gain(0.42).delay(0.48).fast(2)
+
+// scene Drift
+d3: s("~ oh ~ hh").gain(0.38)
+d4: note("<ab1 bb1>").s("triangle")
+d5: note("[c4,eb4,g4] [bb3,d4,f4]").s("sine").delay(0.55)
